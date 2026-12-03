@@ -134,7 +134,8 @@ fun PublicPortalScreen(
     onToggleLanguage: () -> Unit,
     onGoogleSignInClick: () -> Unit,
     onEnterPortalClick: () -> Unit,
-    onDismissAuthError: () -> Unit = {}
+    onDismissAuthError: () -> Unit = {},
+    enterPortalLabel: String = strings.dashboard
 ) {
     val context = LocalContext.current
     var selectedPublicFloor by remember { mutableStateOf<BuildingFloor?>(null) }
@@ -198,9 +199,9 @@ fun PublicPortalScreen(
                                     .padding(end = 8.dp)
                                     .testTag("enter_portal_button")
                             ) {
-                                Icon(Icons.Filled.Dashboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(strings.dashboard)
+                                Text(enterPortalLabel)
                             }
                         }
                     }
@@ -253,11 +254,21 @@ fun PublicPortalScreen(
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = CrispWhite
                                 )
-                                Text(
-                                    text = if (language == AppLanguage.BN) settings.descriptionBn else settings.descriptionEn,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = SkyBlueSoft
-                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Filled.LocationOn,
+                                        contentDescription = null,
+                                        tint = SkyBlueSoft,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = settings.address,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = SkyBlueSoft
+                                    )
+                                }
                             }
                         }
                     }

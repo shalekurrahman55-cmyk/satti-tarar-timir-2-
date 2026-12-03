@@ -51,6 +51,25 @@ service cloud.firestore {
              (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() &&
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'SUPER_ADMIN');
+    }
+
+    function emailInviteId() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function hasValidAdminInvite(targetRole) {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             exists(/databases/$(database)/documents/admin_invites/$(emailInviteId())) &&
+             get(/databases/$(database)/documents/admin_invites/$(emailInviteId())).data.role == targetRole &&
+             targetRole in ['SUPER_ADMIN', 'MANAGER'];
+    }
+
     // --- ENTITY VALIDATION HELPERS ---
 
     function isValidUser(data) {
@@ -72,6 +91,15 @@ service cloud.firestore {
              isValidString(data.email, 3, 200) &&
              data.role in ['SUPER_ADMIN', 'MANAGER'] &&
              isValidStringList(data.permissions, 15, 64) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminInviteDoc(data) {
+      return isValidString(data.email, 3, 200) &&
+             data.role in ['SUPER_ADMIN', 'MANAGER'] &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -301,7 +329,7 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isStaffAdmin());
-      allow list: if isBootstrappedAdmin();
+      allow list: if isSuperAdmin();
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
                        request.auth.uid == userId &&
@@ -309,38 +337,51 @@ service cloud.firestore {
                        incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'language', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'language', 'assignedFloorId', 'assignedApartmentId', 'phone', 'permissions', 'createdAt', 'updatedAt']) &&
                        isValidUser(incoming()) &&
-                       (incoming().role == 'RESIDENT' || isBootstrappedAdmin());
+                       (incoming().role == 'RESIDENT' || isBootstrappedAdmin() || hasValidAdminInvite(incoming().role));
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        isValidUser(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         isBootstrappedAdmin() ||
+                         isSuperAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           hasValidAdminInvite(incoming().role) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'permissions', 'updatedAt'])
+                         ) ||
                          (
                            request.auth.uid == userId &&
                            incoming().role == existing().role &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'language', 'updatedAt'])
                          )
                        );
-      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+      allow delete: if isSuperAdmin() && isValidId(userId);
     }
 
     match /admins/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
-      allow list: if isBootstrappedAdmin();
-      allow create: if isBootstrappedAdmin() &&
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if (isSuperAdmin() || (request.auth.uid == userId && hasValidAdminInvite(incoming().role))) &&
                        isValidId(userId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'email', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'email', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
                        isValidAdminRole(incoming());
-      allow update: if isBootstrappedAdmin() &&
+      allow update: if (isSuperAdmin() || (request.auth.uid == userId && hasValidAdminInvite(incoming().role))) &&
                        isValidId(userId) &&
                        isValidAdminRole(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt;
-      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /admin_invites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (isStaffAdmin() || (request.auth.token.email_verified == true && emailInviteId() == inviteId));
+      allow list: if isSuperAdmin() || (isSignedIn() && request.auth.uid in resource.data.authorizedUids);
+      allow create: if isSuperAdmin() && isValidId(inviteId) && isValidAdminInviteDoc(incoming());
+      allow update: if isSuperAdmin() && isValidId(inviteId) && isValidAdminInviteDoc(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isSuperAdmin() && isValidId(inviteId);
     }
 
     match /floors/{floorId} {
@@ -437,14 +478,14 @@ service cloud.firestore {
     match /building_settings/{settingId} {
       allow get: if isSignedIn() && isValidId(settingId);
       allow list: if isBootstrappedAdmin();
-      allow create: if isBootstrappedAdmin() && isValidId(settingId) && isValidBuildingSettings(incoming());
-      allow update: if isBootstrappedAdmin() && isValidId(settingId) && isValidBuildingSettings(incoming()) && incoming().createdAt == existing().createdAt;
+      allow create: if isStaffAdmin() && isValidId(settingId) && isValidBuildingSettings(incoming());
+      allow update: if isStaffAdmin() && isValidId(settingId) && isValidBuildingSettings(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if false;
     }
 
     match /audit_logs/{logId} {
-      allow get: if isBootstrappedAdmin() && isValidId(logId);
-      allow list: if isBootstrappedAdmin();
+      allow get: if isSuperAdmin() && isValidId(logId);
+      allow list: if isSuperAdmin();
       allow create: if isSignedIn() && isValidId(logId) && isStaffAdmin() && incoming().actorUid == request.auth.uid && incoming().userId == request.auth.uid && isValidAuditLog(incoming());
       allow update, delete: if false;
     }

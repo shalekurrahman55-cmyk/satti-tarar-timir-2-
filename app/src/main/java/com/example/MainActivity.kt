@@ -202,6 +202,7 @@ private fun AppRoot(
             )
             AuthenticatedAppShell(
                 viewModel = viewModel,
+                currentUserEmail = email,
                 language = language,
                 isDarkTheme = isDarkTheme,
                 onToggleLanguage = onToggleLanguage,
@@ -218,6 +219,7 @@ private fun AppRoot(
 @Composable
 private fun AuthenticatedAppShell(
     viewModel: BuildingViewModel,
+    currentUserEmail: String,
     language: AppLanguage,
     isDarkTheme: Boolean,
     onToggleLanguage: () -> Unit,
@@ -279,7 +281,8 @@ private fun AuthenticatedAppShell(
             onGoogleSignInClick = {},
             onEnterPortalClick = {
                 activePortal = if (isAdminOrManager) PortalMode.ADMIN else PortalMode.RESIDENT
-            }
+            },
+            enterPortalLabel = if (isAdminOrManager) strings.adminPanel else strings.residentPortal
         )
         return
     }
@@ -427,6 +430,14 @@ private fun AuthenticatedAppShell(
                                         strokeWidth = 2.dp
                                     )
                                 }
+                                if (activePortal == PortalMode.ADMIN && isAdminOrManager) {
+                                    IconButton(
+                                        onClick = { adminSection = AdminSection.SETTINGS; selectedFloorId = null },
+                                        modifier = Modifier.testTag("topbar_settings_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Settings, contentDescription = strings.settings, tint = DeepTealBrand)
+                                    }
+                                }
                                 TextButton(onClick = onToggleLanguage) {
                                     Text(if (language == AppLanguage.BN) "EN" else "বাংলা")
                                 }
@@ -504,6 +515,10 @@ private fun AuthenticatedAppShell(
                                         onFloorClick = { floor ->
                                             selectedFloorId = floor.id
                                             adminSection = AdminSection.FLOORS
+                                        },
+                                        onOpenSettings = {
+                                            adminSection = AdminSection.SETTINGS
+                                            selectedFloorId = null
                                         }
                                     )
                                     AdminSection.FLOORS -> FloorsManagementScreen(
@@ -555,8 +570,14 @@ private fun AuthenticatedAppShell(
                                         language = language,
                                         isDarkTheme = isDarkTheme,
                                         activeRole = activeRole,
+                                        currentUserEmail = currentUserEmail,
                                         onToggleLanguage = onToggleLanguage,
                                         onToggleDarkTheme = onToggleDarkTheme,
+                                        onOpenAdminDashboard = {
+                                            adminSection = AdminSection.DASHBOARD
+                                            selectedFloorId = null
+                                        },
+                                        onSwitchAdminAccount = onSignOut,
                                         onShowMessage = showMsg
                                     )
                                 }

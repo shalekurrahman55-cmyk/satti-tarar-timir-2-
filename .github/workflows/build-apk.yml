@@ -71,11 +71,11 @@ jobs:
       - name: Build Debug APK
         run: |
           gradle :app:assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/SattiTararTimir-v1.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/SattiTararTimir-v1.3.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: SattiTararTimir-v1.2-APK
-          path: app/build/outputs/apk/debug/SattiTararTimir-v1.2.apk
+          name: SattiTararTimir-v1.3-APK
+          path: app/build/outputs/apk/debug/SattiTararTimir-v1.3.apk
           if-no-files-found: error

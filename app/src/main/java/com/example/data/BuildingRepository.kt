@@ -63,46 +63,92 @@ class BuildingRepository(
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Not authenticated"))
         val email = auth.currentUser?.email ?: ""
+        val emailVerified = auth.currentUser?.isEmailVerified == true
         val displayName = auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
             ?: email.substringBefore("@").ifBlank { "Resident" }
         val docRef = db.collection("users").document(uid)
+        val adminRef = db.collection("admins").document(uid)
         return try {
+            val isBootstrapped = email.equals(SampleBuildingDefaults.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && emailVerified
+            val invitedRole: UserRole? = if (!isBootstrapped && emailVerified && email.isNotBlank()) {
+                val inviteId = emailToInviteId(email)
+                val inviteSnap = runCatching {
+                    db.collection("admin_invites").document(inviteId).get().await()
+                }.getOrNull()
+                when (inviteSnap?.takeIf { it.exists() }?.getString("role")) {
+                    UserRole.SUPER_ADMIN.name -> UserRole.SUPER_ADMIN
+                    UserRole.MANAGER.name -> UserRole.MANAGER
+                    else -> null
+                }
+            } else {
+                null
+            }
+            val effectiveAdminRole: UserRole? = if (isBootstrapped) UserRole.SUPER_ADMIN else invitedRole
+
             val snap = docRef.get().await()
             if (snap.exists()) {
                 val existing = snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                if (existing != null) return Result.success(existing)
+                if (existing != null) {
+                    if (effectiveAdminRole != null) {
+                        val perms = permissionsForRole(effectiveAdminRole)
+                        if (existing.role != effectiveAdminRole.name) {
+                            docRef.update(
+                                mapOf(
+                                    "role" to effectiveAdminRole.name,
+                                    "permissions" to perms,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        }
+                        val adminSnap = runCatching { adminRef.get().await() }.getOrNull()
+                        if (adminSnap == null || !adminSnap.exists() || adminSnap.getString("role") != effectiveAdminRole.name) {
+                            adminRef.set(
+                                mapOf(
+                                    "userId" to uid,
+                                    "email" to email,
+                                    "role" to effectiveAdminRole.name,
+                                    "permissions" to perms,
+                                    "createdAt" to (adminSnap?.getTimestamp("createdAt") ?: existing.createdAt ?: FieldValue.serverTimestamp()),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        }
+                        return Result.success(existing.copy(role = effectiveAdminRole.name, permissions = perms))
+                    }
+                    return Result.success(existing)
+                }
             }
-            val isBootstrapped = email.equals(SampleBuildingDefaults.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) &&
-                (auth.currentUser?.isEmailVerified == true)
-            val assignedRole = if (isBootstrapped) UserRole.SUPER_ADMIN.name else UserRole.RESIDENT.name
+
+            val assignedRole = effectiveAdminRole?.name ?: UserRole.RESIDENT.name
+            val perms = permissionsForRole(effectiveAdminRole ?: UserRole.RESIDENT)
             val payload = mapOf(
                 "userId" to uid,
                 "email" to email,
                 "displayName" to displayName,
                 "role" to assignedRole,
                 "language" to "bn",
-                "assignedFloorId" to if (isBootstrapped) "" else "floor_1",
-                "assignedApartmentId" to if (isBootstrapped) "" else "Unit 1A",
+                "assignedFloorId" to if (effectiveAdminRole != null) "" else "floor_1",
+                "assignedApartmentId" to if (effectiveAdminRole != null) "" else "Unit 1A",
                 "phone" to "",
-                "permissions" to if (isBootstrapped) listOf("ALL") else listOf("RESIDENT_SELF"),
+                "permissions" to perms,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
-            if (isBootstrapped) {
-                db.collection("admins").document(uid).set(
+            if (effectiveAdminRole != null) {
+                adminRef.set(
                     mapOf(
                         "userId" to uid,
                         "email" to email,
-                        "role" to UserRole.SUPER_ADMIN.name,
-                        "permissions" to listOf("ALL"),
+                        "role" to assignedRole,
+                        "permissions" to perms,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
             }
             val fresh = docRef.get().await().toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                ?: UserProfile(id = uid, userId = uid, email = email, displayName = displayName, role = assignedRole)
+                ?: UserProfile(id = uid, userId = uid, email = email, displayName = displayName, role = assignedRole, permissions = perms)
             Result.success(fresh)
         } catch (e: CancellationException) {
             throw e
@@ -110,6 +156,38 @@ class BuildingRepository(
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
             Result.failure(e)
         }
+    }
+
+    private fun permissionsForRole(role: UserRole): List<String> = when (role) {
+        UserRole.SUPER_ADMIN -> listOf("ALL")
+        UserRole.MANAGER -> listOf("BILLING", "METERS", "OPERATIONS", "COMPLAINTS", "STAFF")
+        UserRole.RESIDENT -> listOf("RESIDENT_SELF")
+    }
+
+    private suspend fun activeAdminUids(fallbackUid: String): List<String> {
+        val fromUsers = runCatching {
+            db.collection("users").get().await().documents.mapNotNull { doc ->
+                val r = doc.getString("role")
+                val id = doc.getString("userId") ?: doc.id
+                if (r == UserRole.SUPER_ADMIN.name || r == UserRole.MANAGER.name) id else null
+            }
+        }.getOrDefault(emptyList())
+        return (fromUsers + fallbackUid).filter { it.isNotBlank() }.distinct().take(20)
+    }
+
+    private suspend fun mergeAuthorizedUids(
+        existingSnap: DocumentSnapshot,
+        provided: List<String>,
+        uid: String
+    ): List<String> {
+        val existing = (existingSnap.get("authorizedUids") as? List<*>)
+            ?.filterIsInstance<String>()
+            .orEmpty()
+        val admins = activeAdminUids(uid)
+        return (existing + provided + admins + uid)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(20)
     }
 
     fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
@@ -196,6 +274,7 @@ class BuildingRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+                runCatching { syncAdminUidsAcrossRecords() }
             } else {
                 adminRef.delete().await()
             }
@@ -205,6 +284,115 @@ class BuildingRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAdminInvites(uid: String): Flow<List<AdminInvite>> =
+        observeListFlow("admin_invites", uid) {
+            db.collection("admin_invites").snapshots().map { snap ->
+                snap.toObjects(AdminInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedBy { it.email.lowercase() }
+            }
+        }
+
+    suspend fun inviteAdminByEmail(email: String, role: UserRole): Result<Unit> {
+        val cleanEmail = email.trim().lowercase()
+        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+            return Result.failure(IllegalArgumentException("Please enter a valid Gmail address."))
+        }
+        if (role != UserRole.SUPER_ADMIN && role != UserRole.MANAGER) {
+            return Result.failure(IllegalArgumentException("Invited role must be SUPER_ADMIN or MANAGER."))
+        }
+        val inviteId = emailToInviteId(cleanEmail)
+        val docRef = db.collection("admin_invites").document(inviteId)
+        return try {
+            val uid = requireUserId()
+            val existingSnap = docRef.get().await()
+            val authUids = activeAdminUids(uid)
+            val payload = mapOf(
+                "email" to cleanEmail,
+                "role" to role.name,
+                "userId" to uid,
+                "authorizedUids" to authUids,
+                "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+
+            // If this Gmail user has already signed in previously, promote them immediately
+            val existingUsersSnap = runCatching { db.collection("users").get().await() }.getOrNull()
+            val matchedUser = existingUsersSnap
+                ?.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                ?.firstOrNull { it.email.equals(cleanEmail, ignoreCase = true) }
+            if (matchedUser != null) {
+                assignUserRole(matchedUser, role, matchedUser.assignedFloorId, matchedUser.assignedApartmentId)
+            }
+
+            logAudit(uid, "INVITE_ADMIN", "admin_invites", inviteId, "Authorized $cleanEmail as ${role.name}")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAdminInvite(inviteId: String): Result<Unit> {
+        val docRef = db.collection("admin_invites").document(inviteId)
+        return try {
+            val uid = requireUserId()
+            docRef.delete().await()
+            logAudit(uid, "DELETE_ADMIN_INVITE", "admin_invites", inviteId, "Removed admin invite $inviteId")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncAdminUidsAcrossRecords(): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val adminUids = activeAdminUids(uid)
+            val collections = listOf(
+                "floors",
+                "residents",
+                "monthly_bills",
+                "operations_records",
+                "staff",
+                "salary_records",
+                "complaints",
+                "announcements",
+                "admin_invites"
+            )
+            collections.forEach { col ->
+                val docs = runCatching { db.collection(col).get().await().documents }.getOrDefault(emptyList())
+                docs.forEach { doc ->
+                    val current = (doc.get("authorizedUids") as? List<*>)
+                        ?.filterIsInstance<String>()
+                        .orEmpty()
+                    val merged = (current + adminUids).filter { it.isNotBlank() }.distinct().take(20)
+                    if (merged != current) {
+                        runCatching {
+                            doc.reference.update(
+                                mapOf(
+                                    "authorizedUids" to merged,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        }
+                    }
+                }
+            }
+            logAudit(uid, "SYNC_ADMIN_ACCESS", "system", "authorizedUids", "Synced access for ${adminUids.size} admin/manager accounts")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }
@@ -305,8 +493,13 @@ class BuildingRepository(
         emitAll(
             docRef.snapshots().map { snap ->
                 if (snap.exists()) {
-                    snap.toObject(BuildingSettings::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    val loaded = snap.toObject(BuildingSettings::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         ?: SampleBuildingDefaults.defaultSettings()
+                    if (loaded.address == SampleBuildingDefaults.LEGACY_PLACEHOLDER_ADDRESS || loaded.address.isBlank()) {
+                        loaded.copy(address = SampleBuildingDefaults.DEFAULT_ADDRESS)
+                    } else {
+                        loaded
+                    }
                 } else {
                     SampleBuildingDefaults.defaultSettings()
                 }
@@ -340,6 +533,7 @@ class BuildingRepository(
         return try {
             val uid = requireUserId()
             val existingSnap = docRef.get().await()
+            val mergedUids = mergeAuthorizedUids(existingSnap, floor.authorizedUids, uid)
             val payload = mapOf(
                 "floorNumber" to floor.floorNumber,
                 "floorLabelEn" to floor.floorLabelEn.trim().take(80),
@@ -361,7 +555,7 @@ class BuildingRepository(
                 "documentNames" to floor.documentNames.take(10),
                 "sampleData" to floor.sampleData,
                 "userId" to uid,
-                "authorizedUids" to floor.authorizedUids.ifEmpty { listOf(uid) }.take(20),
+                "authorizedUids" to mergedUids,
                 "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -385,6 +579,7 @@ class BuildingRepository(
         return try {
             val uid = requireUserId()
             val existingSnap = docRef.get().await()
+            val mergedUids = mergeAuthorizedUids(existingSnap, resident.authorizedUids, uid)
             val payload = mapOf(
                 "fullName" to resident.fullName.trim().take(120),
                 "mobile" to resident.mobile.trim().take(40),
@@ -405,7 +600,7 @@ class BuildingRepository(
                 "residentUid" to resident.residentUid.trim().take(128),
                 "sampleData" to resident.sampleData,
                 "userId" to uid,
-                "authorizedUids" to resident.authorizedUids.ifEmpty { listOf(uid) }.take(20),
+                "authorizedUids" to mergedUids,
                 "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -490,7 +685,7 @@ class BuildingRepository(
                 "notes" to bill.notes.trim().take(1000),
                 "sampleData" to bill.sampleData,
                 "userId" to uid,
-                "authorizedUids" to bill.authorizedUids.ifEmpty { listOf(uid) }.take(20),
+                "authorizedUids" to mergeAuthorizedUids(existingSnap, bill.authorizedUids, uid),
                 "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -544,7 +739,7 @@ class BuildingRepository(
                 "notes" to record.notes.trim().take(1000),
                 "sampleData" to record.sampleData,
                 "userId" to uid,
-                "authorizedUids" to record.authorizedUids.ifEmpty { listOf(uid) }.take(20),
+                "authorizedUids" to mergeAuthorizedUids(existingSnap, record.authorizedUids, uid),
                 "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -592,7 +787,7 @@ class BuildingRepository(
                 "photoUri" to staff.photoUri.trim().take(500),
                 "sampleData" to staff.sampleData,
                 "userId" to uid,
-                "authorizedUids" to staff.authorizedUids.ifEmpty { listOf(uid) }.take(20),
+                "authorizedUids" to mergeAuthorizedUids(existingSnap, staff.authorizedUids, uid),
                 "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -647,7 +842,7 @@ class BuildingRepository(
                 "notes" to salary.notes.trim().take(1000),
                 "sampleData" to salary.sampleData,
                 "userId" to uid,
-                "authorizedUids" to salary.authorizedUids.ifEmpty { listOf(uid) }.take(20),
+                "authorizedUids" to mergeAuthorizedUids(existingSnap, salary.authorizedUids, uid),
                 "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -758,7 +953,7 @@ class BuildingRepository(
                 "calendarEvent" to item.calendarEvent,
                 "sampleData" to item.sampleData,
                 "userId" to uid,
-                "authorizedUids" to item.authorizedUids.ifEmpty { listOf(uid) }.take(20),
+                "authorizedUids" to mergeAuthorizedUids(existingSnap, item.authorizedUids, uid),
                 "createdAt" to (existingSnap.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )

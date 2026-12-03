@@ -364,3 +364,106 @@ test("Announcements & Audit Logs: Resident reads PUBLIC/RESIDENTS notices; Audit
   );
   await assertFails(admin.collection("audit_logs").doc("log_1").delete());
 });
+
+test("Admin Invites: Super Admin invites new Gmail; invited user claims SUPER_ADMIN and updates building_settings; uninvited user fails", async () => {
+  const admin = adminDb();
+  const newAdminUid = "new_admin_uid_007";
+  const newAdminEmail = "newadmin@gmail.com";
+  const inviteId = "newadmin_gmail_com";
+  const newAdminCtx = testEnv.authenticatedContext(newAdminUid, {
+    email: newAdminEmail,
+    email_verified: true,
+  });
+  const newAdmin = newAdminCtx.firestore();
+  const dbA = residentDb(RESIDENT_A_UID);
+  const now = new Date(Date.now() - 2000);
+
+  // Resident cannot create admin invite
+  await assertFails(
+    dbA.collection("admin_invites").doc("hacker_gmail_com").set({
+      email: "hacker@gmail.com",
+      role: "SUPER_ADMIN",
+      userId: RESIDENT_A_UID,
+      authorizedUids: [RESIDENT_A_UID],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bootstrapped Super Admin adds newadmin@gmail.com as SUPER_ADMIN
+  await assertSucceeds(
+    admin.collection("admin_invites").doc(inviteId).set({
+      email: newAdminEmail,
+      role: "SUPER_ADMIN",
+      userId: ADMIN_UID,
+      authorizedUids: [ADMIN_UID],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Resident A still cannot read newadmin's invite
+  await assertFails(dbA.collection("admin_invites").doc(inviteId).get());
+
+  // Invited user can read their own invite
+  await assertSucceeds(newAdmin.collection("admin_invites").doc(inviteId).get());
+
+  // Invited user can claim SUPER_ADMIN in users and admins
+  await assertSucceeds(
+    newAdmin.collection("users").doc(newAdminUid).set({
+      userId: newAdminUid,
+      email: newAdminEmail,
+      displayName: "New Admin",
+      role: "SUPER_ADMIN",
+      language: "bn",
+      assignedFloorId: "",
+      assignedApartmentId: "",
+      phone: "",
+      permissions: ["ALL"],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    newAdmin.collection("admins").doc(newAdminUid).set({
+      userId: newAdminUid,
+      email: newAdminEmail,
+      role: "SUPER_ADMIN",
+      permissions: ["ALL"],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Promoted new admin can save building_settings
+  await assertSucceeds(
+    newAdmin.collection("building_settings").doc("public_info").set({
+      buildingNameBn: "সাতটি তারার তিমির",
+      buildingNameEn: "Seven Stars",
+      descriptionBn: "আবাসিক ভবন",
+      descriptionEn: "Residential Building",
+      address: "House 10, Road 5, Dhaka",
+      googleMapsUrl: "https://maps.app.goo.gl/DCQjBzRzDUjcsQeA7?g_st=aw",
+      publicPhone: "+880 1700-007700",
+      emergencyPhone: "+880 1800-999777",
+      facilities: ["CCTV", "Lift"],
+      showPhotosPublic: true,
+      showFacilitiesPublic: true,
+      showNoticesPublic: true,
+      showMapPublic: true,
+      showQrPublic: true,
+      currencySymbol: "৳",
+      defaultLanguage: "bn",
+      userId: newAdminUid,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Promoted new admin can list users, admin_invites, and audit_logs
+  await assertSucceeds(newAdmin.collection("users").get());
+  await assertSucceeds(newAdmin.collection("admin_invites").get());
+  await assertSucceeds(newAdmin.collection("audit_logs").get());
+});
+

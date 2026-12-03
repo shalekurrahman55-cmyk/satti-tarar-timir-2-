@@ -136,6 +136,21 @@ data class AdminRoleRecord(
 
 @Keep
 @IgnoreExtraProperties
+data class AdminInvite(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val role: String = UserRole.SUPER_ADMIN.name,
+    val userId: String = "",
+    val authorizedUids: List<String> = emptyList(),
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+)
+
+fun emailToInviteId(email: String): String =
+    email.trim().lowercase().replace(Regex("[^a-z0-9]"), "_")
+
+@Keep
+@IgnoreExtraProperties
 data class BuildingFloor(
     @DocumentId val id: String = "",
     val floorNumber: Long = 0L,
@@ -354,7 +369,7 @@ data class BuildingSettings(
     val buildingNameEn: String = "Seven Stars Residence (G+7)",
     val descriptionBn: String = "আধুনিক সুযোগ-সুবিধাসম্পন্ন একটি নিরাপদ, পরিবেশবান্ধব ও স্মার্ট জি+৭ আবাসিক ভবন।",
     val descriptionEn: String = "A modern, secure, eco-friendly G+7 smart residential apartment building with full utility automation.",
-    val address: String = "Plot 7, Sky Garden Avenue, Dhaka, Bangladesh",
+    val address: String = SampleBuildingDefaults.DEFAULT_ADDRESS,
     val googleMapsUrl: String = "https://maps.app.goo.gl/DCQjBzRzDUjcsQeA7?g_st=aw",
     val publicPhone: String = "+880 1700-007700",
     val emergencyPhone: String = "+880 1800-999777",
@@ -396,6 +411,8 @@ data class AuditLogEntry(
 object SampleBuildingDefaults {
     const val GOOGLE_MAPS_URL = "https://maps.app.goo.gl/DCQjBzRzDUjcsQeA7?g_st=aw"
     const val BOOTSTRAPPED_ADMIN_EMAIL = "shalekurrahman55@gmail.com"
+    const val DEFAULT_ADDRESS = "House: 09, Road: 103, Sector: 01, United City, Madani Avenue, Vatara, Dhaka"
+    const val LEGACY_PLACEHOLDER_ADDRESS = "Plot 7, Sky Garden Avenue, Dhaka, Bangladesh"
 
     fun defaultSettings() = BuildingSettings()
 

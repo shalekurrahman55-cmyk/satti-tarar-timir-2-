@@ -88,8 +88,8 @@ class BuildingViewModel(
     val activeRole: StateFlow<UserRole> = userProfile.map { profile ->
         val isBootstrapped = currentUserEmail.equals(SampleBuildingDefaults.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
         when {
-            profile != null -> UserRole.fromRaw(profile.role)
             isBootstrapped -> UserRole.SUPER_ADMIN
+            profile != null -> UserRole.fromRaw(profile.role)
             else -> UserRole.RESIDENT
         }
     }.stateIn(
@@ -148,6 +148,14 @@ class BuildingViewModel(
             if (isSuper) repository.observeAllUsers(currentUserId) else flowOf(emptyList())
         }
         .toUiState("users")
+
+    val adminInvitesState: StateFlow<UiState<List<AdminInvite>>> = activeRole
+        .map { it == UserRole.SUPER_ADMIN }
+        .distinctUntilChanged()
+        .flatMapLatest { isSuper ->
+            if (isSuper) repository.observeAdminInvites(currentUserId) else flowOf(emptyList())
+        }
+        .toUiState("admin_invites")
 
     val auditLogsState: StateFlow<UiState<List<AuditLogEntry>>> = activeRole
         .map { it == UserRole.SUPER_ADMIN }
@@ -360,6 +368,25 @@ class BuildingViewModel(
         successMsg: String
     ) = launchWrite(successMsg) {
         repository.assignUserRole(target, role, floorId, aptId)
+    }
+
+    fun inviteAdminByEmail(
+        email: String,
+        role: UserRole,
+        successMsg: String
+    ) = launchWrite(successMsg) {
+        repository.inviteAdminByEmail(email, role)
+    }
+
+    fun deleteAdminInvite(
+        inviteId: String,
+        successMsg: String
+    ) = launchWrite(successMsg) {
+        repository.deleteAdminInvite(inviteId)
+    }
+
+    fun syncAdminAccess(successMsg: String) = launchWrite(successMsg) {
+        repository.syncAdminUidsAcrossRecords()
     }
 
     fun buildBackupJson(): String {

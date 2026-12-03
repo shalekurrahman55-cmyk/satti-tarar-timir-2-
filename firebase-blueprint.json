@@ -288,6 +288,20 @@
       },
       "required": ["buildingNameBn", "buildingNameEn", "descriptionBn", "descriptionEn", "address", "googleMapsUrl", "publicPhone", "emergencyPhone", "facilities", "showPhotosPublic", "showFacilitiesPublic", "showNoticesPublic", "showMapPublic", "showQrPublic", "currencySymbol", "defaultLanguage", "userId", "createdAt", "updatedAt"]
     },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Pre-approved Gmail address granted SUPER_ADMIN or MANAGER role upon Google Sign-In",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "MANAGER"] },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
     "AuditLog": {
       "title": "AuditLog",
       "description": "Immutable security and financial audit trail entry",
@@ -313,6 +327,10 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminRole" },
       "description": "Trusted building admin and manager permissions"
+    },
+    "/admin_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Pre-authorized Gmail addresses for changing or adding building admins"
     },
     "/floors/{floorId}": {
       "schema": { "$ref": "#/entities/BuildingFloor" },

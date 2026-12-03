@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -608,18 +609,24 @@ fun SettingsAndSecurityScreen(
     language: AppLanguage,
     isDarkTheme: Boolean,
     activeRole: UserRole,
+    currentUserEmail: String = "",
     onToggleLanguage: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onOpenAdminDashboard: () -> Unit = {},
+    onSwitchAdminAccount: () -> Unit = {},
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     val settings by viewModel.settingsState.collectAsState()
     val usersState by viewModel.allUsersState.collectAsState()
+    val adminInvitesState by viewModel.adminInvitesState.collectAsState()
     val announcementsState by viewModel.announcementsState.collectAsState()
     val auditState by viewModel.auditLogsState.collectAsState()
 
     var nameBn by remember(settings) { mutableStateOf(settings.buildingNameBn) }
     var nameEn by remember(settings) { mutableStateOf(settings.buildingNameEn) }
+    var descBn by remember(settings) { mutableStateOf(settings.descriptionBn) }
+    var descEn by remember(settings) { mutableStateOf(settings.descriptionEn) }
     var address by remember(settings) { mutableStateOf(settings.address) }
     var mapsUrl by remember(settings) { mutableStateOf(settings.googleMapsUrl) }
     var pubPhone by remember(settings) { mutableStateOf(settings.publicPhone) }
@@ -630,6 +637,8 @@ fun SettingsAndSecurityScreen(
     var showMap by remember(settings) { mutableStateOf(settings.showMapPublic) }
     var showQr by remember(settings) { mutableStateOf(settings.showQrPublic) }
 
+    var inviteEmail by remember { mutableStateOf("") }
+    var inviteRole by remember { mutableStateOf(UserRole.SUPER_ADMIN) }
     var showNewNotice by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -652,7 +661,195 @@ fun SettingsAndSecurityScreen(
             }
         }
 
-        if (activeRole == UserRole.SUPER_ADMIN) {
+        // Admin Panel Access & Gmail Switch / Pre-Authorization Card (always shown in Settings)
+        item {
+            GlassCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = DeepTealBrand)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (language == AppLanguage.BN) {
+                            "অ্যাডমিন প্যানেল ও জিমেইল অ্যাক্সেস"
+                        } else {
+                            "Admin Panel & Gmail Access"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = DeepTealBrand
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                if (currentUserEmail.isNotBlank()) {
+                    Text(
+                        text = "${strings.signedInAs} $currentUserEmail",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                val roleDisplay = when (activeRole) {
+                    UserRole.SUPER_ADMIN -> strings.roleSuperAdmin
+                    UserRole.MANAGER -> strings.roleManager
+                    UserRole.RESIDENT -> strings.roleResident
+                }
+                Text(
+                    text = "Role: $roleDisplay",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = EmeraldPrimary
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (activeRole == UserRole.SUPER_ADMIN || activeRole == UserRole.MANAGER) {
+                        Button(
+                            onClick = onOpenAdminDashboard,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_open_admin_dashboard_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepTealBrand)
+                        ) {
+                            Icon(Icons.Filled.Dashboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.adminPanel, maxLines = 1)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onSwitchAdminAccount,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_switch_gmail_btn")
+                    ) {
+                        Icon(Icons.Filled.SwitchAccount, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (language == AppLanguage.BN) "অন্য Gmail লগইন" else "Switch Gmail",
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                if (activeRole == UserRole.SUPER_ADMIN) {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = if (language == AppLanguage.BN) {
+                            "নতুন অ্যাডমিন Gmail যোগ বা পরিবর্তন করুন"
+                        } else {
+                            "Add / Authorize Admin Gmail"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (language == AppLanguage.BN) {
+                            "অ্যাডমিন পরিবর্তন হলে নতুন Gmail এখানে যোগ করুন। ঐ Gmail দিয়ে সাইন-ইন করলেই সরাসরি অ্যাডমিন প্যানেল চালু হবে।"
+                        } else {
+                            "Add any Gmail below so a new Admin or Manager can sign in directly to the Admin Panel."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = inviteEmail,
+                        onValueChange = { inviteEmail = it },
+                        label = {
+                            Text(
+                                if (language == AppLanguage.BN) "নতুন অ্যাডমিন Gmail ঠিকানা" else "New Admin Gmail Address"
+                            )
+                        },
+                        placeholder = { Text("example@gmail.com") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("invite_admin_email_input")
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = inviteRole == UserRole.SUPER_ADMIN,
+                            onClick = { inviteRole = UserRole.SUPER_ADMIN },
+                            label = { Text(strings.roleSuperAdmin) }
+                        )
+                        FilterChip(
+                            selected = inviteRole == UserRole.MANAGER,
+                            onClick = { inviteRole = UserRole.MANAGER },
+                            label = { Text(strings.roleManager) }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (inviteEmail.isBlank()) {
+                                    onShowMessage(strings.requiredFieldError)
+                                } else {
+                                    viewModel.inviteAdminByEmail(inviteEmail, inviteRole, strings.successSaved)
+                                    inviteEmail = ""
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("invite_admin_submit_btn")
+                        ) {
+                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (language == AppLanguage.BN) "অ্যাডমিন Gmail সেভ" else "Authorize Gmail",
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.syncAdminAccess(strings.successSaved) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (language == AppLanguage.BN) "সিঙ্ক" else "Sync")
+                        }
+                    }
+
+                    val invites = (adminInvitesState as? UiState.Success)?.data ?: emptyList()
+                    if (invites.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = if (language == AppLanguage.BN) "অনুমোদিত অ্যাডমিন Gmail তালিকা" else "Authorized Admin Gmails",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DeepTealBrand
+                        )
+                        invites.forEach { inv ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(inv.email, fontWeight = FontWeight.SemiBold)
+                                    Text(inv.role, style = MaterialTheme.typography.labelMedium, color = EmeraldPrimary)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.deleteAdminInvite(inv.id, strings.successDeleted) }
+                                ) {
+                                    Icon(Icons.Filled.Delete, contentDescription = strings.delete, tint = RoseDanger)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (activeRole == UserRole.SUPER_ADMIN || activeRole == UserRole.MANAGER) {
             item {
                 GlassCard {
                     Text(strings.buildingInfo, style = MaterialTheme.typography.titleLarge)
@@ -661,7 +858,11 @@ fun SettingsAndSecurityScreen(
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(value = nameEn, onValueChange = { nameEn = it }, label = { Text("Building Name (English)") }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Full Address / সম্পূর্ণ ঠিকানা") }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = descBn, onValueChange = { descBn = it }, label = { Text("Description (বাংলা)") }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = descEn, onValueChange = { descEn = it }, label = { Text("Description (English)") }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(value = mapsUrl, onValueChange = { mapsUrl = it }, label = { Text("Google Maps URL") }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
@@ -683,6 +884,7 @@ fun SettingsAndSecurityScreen(
                             viewModel.saveBuildingSettings(
                                 settings.copy(
                                     buildingNameBn = nameBn, buildingNameEn = nameEn,
+                                    descriptionBn = descBn, descriptionEn = descEn,
                                     address = address, googleMapsUrl = mapsUrl,
                                     publicPhone = pubPhone, emergencyPhone = emPhone,
                                     showPhotosPublic = showPhotos, showFacilitiesPublic = showFacilities,
@@ -718,7 +920,8 @@ fun SettingsAndSecurityScreen(
                 }
             }
 
-            // User & Role Management
+            // User & Role Management (Super Admin Only)
+            if (activeRole == UserRole.SUPER_ADMIN) {
             item {
                 GlassCard {
                     Text(strings.userRoleManagement, style = MaterialTheme.typography.titleLarge)
@@ -727,6 +930,7 @@ fun SettingsAndSecurityScreen(
                         Text(strings.noRecordsFound, style = MaterialTheme.typography.bodyMedium)
                     } else {
                         users.forEach { u ->
+                            val isProtectedSuperAdmin = u.email.equals(SampleBuildingDefaults.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
                             Spacer(Modifier.height(8.dp))
                             Text("${u.displayName} (${u.email})", fontWeight = FontWeight.SemiBold)
                             Text("Role: ${u.role} | Apt: ${u.assignedApartmentId.ifBlank { "-" }}", style = MaterialTheme.typography.labelMedium)
@@ -734,6 +938,7 @@ fun SettingsAndSecurityScreen(
                                 UserRole.entries.forEach { r ->
                                     FilterChip(
                                         selected = u.role == r.name,
+                                        enabled = !isProtectedSuperAdmin || r == UserRole.SUPER_ADMIN,
                                         onClick = { viewModel.assignUserRole(u, r, u.assignedFloorId, u.assignedApartmentId, strings.successSaved) },
                                         label = { Text(r.name) }
                                     )
@@ -769,6 +974,7 @@ fun SettingsAndSecurityScreen(
                         Spacer(Modifier.height(3.dp))
                     }
                 }
+            }
             }
         }
     }

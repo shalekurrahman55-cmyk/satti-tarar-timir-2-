@@ -35,7 +35,8 @@ fun AdminDashboardScreen(
     viewModel: BuildingViewModel,
     strings: AppStrings,
     language: AppLanguage,
-    onFloorClick: (BuildingFloor) -> Unit
+    onFloorClick: (BuildingFloor) -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     val metrics by viewModel.dashboardMetrics.collectAsState()
     val floorsState by viewModel.floorsState.collectAsState()
@@ -75,6 +76,26 @@ fun AdminDashboardScreen(
         }
 
         item { BangladeshDigitalClockCard(strings = strings, language = language) }
+
+        item {
+            OutlinedButton(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("dashboard_open_settings_btn")
+            ) {
+                Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (language == AppLanguage.BN) {
+                        "ভবনের নাম, ঠিকানা ও অ্যাডমিন Gmail সেটিংস"
+                    } else {
+                        "Building Name, Address & Admin Gmail Settings"
+                    }
+                )
+            }
+        }
 
         // KPI Grid (2 columns per row cleanly)
         item {
