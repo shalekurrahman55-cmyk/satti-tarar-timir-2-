@@ -115,14 +115,22 @@ private fun AppRoot(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val strings = remember(language) { stringsFor(language) }
 
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val firebaseReady = remember(context) { isFirebaseConfigured(context) }
+    val currentUser by remember(firebaseReady) {
+        if (firebaseReady) {
+            Firebase.auth.authStateFlow()
+        } else {
+            kotlinx.coroutines.flow.flowOf(null)
+        }
+    }.collectAsStateWithLifecycle(
+        initialValue = if (firebaseReady) Firebase.auth.currentUser else null
+    )
 
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser == null) {
+    LaunchedEffect(firebaseReady) {
+        if (firebaseReady && Firebase.auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
