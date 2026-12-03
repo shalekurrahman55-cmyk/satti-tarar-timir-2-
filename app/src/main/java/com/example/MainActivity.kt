@@ -116,15 +116,19 @@ private fun AppRoot(
     val strings = remember(language) { stringsFor(language) }
 
     val firebaseReady = remember(context) { isFirebaseConfigured(context) }
-    val currentUser by remember(firebaseReady) {
-        if (firebaseReady) {
-            Firebase.auth.authStateFlow()
-        } else {
-            kotlinx.coroutines.flow.flowOf(null)
+    var currentUser by remember(firebaseReady) {
+        mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+    }
+
+    if (firebaseReady) {
+        DisposableEffect(Unit) {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-    }.collectAsStateWithLifecycle(
-        initialValue = if (firebaseReady) Firebase.auth.currentUser else null
-    )
+    }
 
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
@@ -134,7 +138,10 @@ private fun AppRoot(
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
-                onAuthSuccess = { authError = null },
+                onAuthSuccess = {
+                    authError = null
+                    currentUser = Firebase.auth.currentUser
+                },
                 onUnauthenticated = {},
                 scope = scope
             )
@@ -153,6 +160,7 @@ private fun AppRoot(
             isSignedIn = false,
             isSigningIn = isSigningIn,
             authError = authError,
+            onDismissAuthError = { authError = null },
             onToggleLanguage = onToggleLanguage,
             onGoogleSignInClick = {
                 isSigningIn = true
@@ -163,6 +171,7 @@ private fun AppRoot(
                     onAuthSuccess = {
                         isSigningIn = false
                         authError = null
+                        currentUser = Firebase.auth.currentUser
                     },
                     onAuthError = { msg ->
                         isSigningIn = false

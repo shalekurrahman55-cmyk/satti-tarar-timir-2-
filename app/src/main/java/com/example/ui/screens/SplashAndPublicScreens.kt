@@ -133,10 +133,31 @@ fun PublicPortalScreen(
     authError: String?,
     onToggleLanguage: () -> Unit,
     onGoogleSignInClick: () -> Unit,
-    onEnterPortalClick: () -> Unit
+    onEnterPortalClick: () -> Unit,
+    onDismissAuthError: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var selectedPublicFloor by remember { mutableStateOf<BuildingFloor?>(null) }
+
+    if (!authError.isNullOrBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismissAuthError,
+            icon = { Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = RoseDanger) },
+            title = {
+                Text(
+                    text = if (language == AppLanguage.BN) "সাইন-ইন সম্পন্ন হয়নি" else "Sign-In Issue"
+                )
+            },
+            text = {
+                Text(text = authError, style = MaterialTheme.typography.bodyMedium)
+            },
+            confirmButton = {
+                Button(onClick = onDismissAuthError) {
+                    Text(strings.close)
+                }
+            }
+        )
+    }
 
     FloralSkyBackdrop {
         Scaffold(
@@ -155,7 +176,7 @@ fun PublicPortalScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = strings.publicPortal,
+                                text = "${strings.publicPortal} • v${com.example.BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = EmeraldPrimary
                             )
