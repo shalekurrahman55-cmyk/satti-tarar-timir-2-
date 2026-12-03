@@ -1,0 +1,358 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and RBAC assignment",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "MANAGER", "RESIDENT"] },
+        "language": { "type": "string", "enum": ["bn", "en"] },
+        "assignedFloorId": { "type": "string" },
+        "assignedApartmentId": { "type": "string" },
+        "phone": { "type": "string" },
+        "permissions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "role", "language", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted admin/manager authorization document",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "MANAGER"] },
+        "permissions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "role", "permissions", "createdAt", "updatedAt"]
+    },
+    "BuildingFloor": {
+      "title": "BuildingFloor",
+      "description": "G+7 floor unit and configuration (Ground, 1st..7th, Rooftop)",
+      "type": "object",
+      "properties": {
+        "floorNumber": { "type": "integer" },
+        "floorLabelEn": { "type": "string" },
+        "floorLabelBn": { "type": "string" },
+        "apartmentName": { "type": "string" },
+        "occupancyType": { "type": "string", "enum": ["RENTAL", "OWNER_OCCUPIED", "MANAGEMENT"] },
+        "ownerName": { "type": "string" },
+        "ownerPhone": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "tenantPhone": { "type": "string" },
+        "familyMembers": { "type": "integer" },
+        "monthlyRent": { "type": "number" },
+        "serviceCharge": { "type": "number" },
+        "notes": { "type": "string" },
+        "residentUid": { "type": "string" },
+        "gasMeterNo": { "type": "string" },
+        "elecMeterNo": { "type": "string" },
+        "photoUris": { "type": "array" },
+        "documentNames": { "type": "array" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["floorNumber", "floorLabelEn", "floorLabelBn", "apartmentName", "occupancyType", "ownerName", "ownerPhone", "tenantName", "tenantPhone", "familyMembers", "monthlyRent", "serviceCharge", "notes", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "ResidentRecord": {
+      "title": "ResidentRecord",
+      "description": "Owner and tenant directory record with historical occupancy tracking",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "mobile": { "type": "string" },
+        "altMobile": { "type": "string" },
+        "floorId": { "type": "string" },
+        "apartmentNo": { "type": "string" },
+        "familyMembers": { "type": "integer" },
+        "occupancyType": { "type": "string", "enum": ["OWNER", "TENANT"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "FORMER"] },
+        "permanentAddress": { "type": "string" },
+        "moveInDate": { "type": "string" },
+        "moveOutDate": { "type": "string" },
+        "monthlyRent": { "type": "number" },
+        "serviceCharge": { "type": "number" },
+        "emergencyContact": { "type": "string" },
+        "notes": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "residentUid": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "mobile", "floorId", "apartmentNo", "familyMembers", "occupancyType", "status", "monthlyRent", "serviceCharge", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "MonthlyBill": {
+      "title": "MonthlyBill",
+      "description": "Immutable-by-month apartment billing and utility meter reading record",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string" },
+        "floorId": { "type": "string" },
+        "apartmentNo": { "type": "string" },
+        "residentUid": { "type": "string" },
+        "rentAmount": { "type": "number" },
+        "serviceCharge": { "type": "number" },
+        "additionalCharges": { "type": "number" },
+        "gasMeterNo": { "type": "string" },
+        "gasPrevReading": { "type": "number" },
+        "gasCurrReading": { "type": "number" },
+        "gasConsumption": { "type": "number" },
+        "gasLoadingQty": { "type": "number" },
+        "gasLoadingAmount": { "type": "number" },
+        "gasBill": { "type": "number" },
+        "elecMeterNo": { "type": "string" },
+        "elecPrevReading": { "type": "number" },
+        "elecCurrReading": { "type": "number" },
+        "elecConsumption": { "type": "number" },
+        "elecBill": { "type": "number" },
+        "garbageFee": { "type": "number" },
+        "waterBill": { "type": "number" },
+        "cleaningFee": { "type": "number" },
+        "maintenanceFee": { "type": "number" },
+        "otherCharges": { "type": "number" },
+        "totalBill": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "outstandingAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "UNPAID", "PARTIAL"] },
+        "paymentMethod": { "type": "string" },
+        "paymentDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthKey", "floorId", "apartmentNo", "rentAmount", "serviceCharge", "additionalCharges", "gasMeterNo", "gasPrevReading", "gasCurrReading", "gasConsumption", "gasLoadingQty", "gasLoadingAmount", "gasBill", "elecMeterNo", "elecPrevReading", "elecCurrReading", "elecConsumption", "elecBill", "garbageFee", "waterBill", "cleaningFee", "maintenanceFee", "otherCharges", "totalBill", "paidAmount", "outstandingAmount", "paymentStatus", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "OperationRecord": {
+      "title": "OperationRecord",
+      "description": "Building operational expense and maintenance log",
+      "type": "object",
+      "properties": {
+        "moduleType": { "type": "string", "enum": ["GAS_LOADING", "LIFT", "GENERATOR", "WATER", "CLEANING", "SECURITY", "MAINTENANCE"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "providerOrSupplier": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "meterOrHours": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "recordDate": { "type": "string" },
+        "status": { "type": "string" },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["moduleType", "title", "description", "providerOrSupplier", "quantity", "totalAmount", "recordDate", "status", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Building staff directory entry",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "mobile": { "type": "string" },
+        "designation": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "monthlySalary": { "type": "number" },
+        "employmentStatus": { "type": "string", "enum": ["ACTIVE", "ON_LEAVE", "INACTIVE"] },
+        "permanentAddress": { "type": "string" },
+        "emergencyContact": { "type": "string" },
+        "notes": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "mobile", "designation", "joiningDate", "monthlySalary", "employmentStatus", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "SalaryRecord": {
+      "title": "SalaryRecord",
+      "description": "Monthly staff attendance, advance, bonus, and salary payment record",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "presentDays": { "type": "integer" },
+        "absentDays": { "type": "integer" },
+        "baseSalary": { "type": "number" },
+        "advanceAmount": { "type": "number" },
+        "bonusAmount": { "type": "number" },
+        "netSalary": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "UNPAID", "PARTIAL"] },
+        "paymentDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffId", "staffName", "monthKey", "presentDays", "absentDays", "baseSalary", "advanceAmount", "bonusAmount", "netSalary", "paymentStatus", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "ComplaintRecord": {
+      "title": "ComplaintRecord",
+      "description": "Resident complaint or suggestion with admin workflow",
+      "type": "object",
+      "properties": {
+        "recordType": { "type": "string", "enum": ["COMPLAINT", "SUGGESTION"] },
+        "residentUid": { "type": "string" },
+        "residentName": { "type": "string" },
+        "floorId": { "type": "string" },
+        "apartmentNo": { "type": "string" },
+        "mobile": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "attachmentUris": { "type": "array" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "PENDING", "IN_PROGRESS", "RESOLVED", "CLOSED"] },
+        "submissionDate": { "type": "string" },
+        "assignedStaff": { "type": "string" },
+        "adminResponse": { "type": "string" },
+        "resolutionDate": { "type": "string" },
+        "publishedAsNotice": { "type": "boolean" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordType", "residentUid", "residentName", "floorId", "apartmentNo", "mobile", "title", "category", "description", "status", "submissionDate", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "AnnouncementItem": {
+      "title": "AnnouncementItem",
+      "description": "Building notice or calendar schedule event",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "body": { "type": "string" },
+        "bodyBn": { "type": "string" },
+        "category": { "type": "string" },
+        "audience": { "type": "string", "enum": ["PUBLIC", "RESIDENTS", "ADMIN"] },
+        "eventDate": { "type": "string" },
+        "calendarEvent": { "type": "boolean" },
+        "sampleData": { "type": "boolean" },
+        "userId": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "titleBn", "body", "bodyBn", "category", "audience", "eventDate", "calendarEvent", "userId", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "BuildingSettings": {
+      "title": "BuildingSettings",
+      "description": "Public & system building configuration",
+      "type": "object",
+      "properties": {
+        "buildingNameBn": { "type": "string" },
+        "buildingNameEn": { "type": "string" },
+        "descriptionBn": { "type": "string" },
+        "descriptionEn": { "type": "string" },
+        "address": { "type": "string" },
+        "googleMapsUrl": { "type": "string" },
+        "publicPhone": { "type": "string" },
+        "emergencyPhone": { "type": "string" },
+        "facilities": { "type": "array" },
+        "showPhotosPublic": { "type": "boolean" },
+        "showFacilitiesPublic": { "type": "boolean" },
+        "showNoticesPublic": { "type": "boolean" },
+        "showMapPublic": { "type": "boolean" },
+        "showQrPublic": { "type": "boolean" },
+        "currencySymbol": { "type": "string" },
+        "defaultLanguage": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingNameBn", "buildingNameEn", "descriptionBn", "descriptionEn", "address", "googleMapsUrl", "publicPhone", "emergencyPhone", "facilities", "showPhotosPublic", "showFacilitiesPublic", "showNoticesPublic", "showMapPublic", "showQrPublic", "currencySymbol", "defaultLanguage", "userId", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and financial audit trail entry",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "entityType", "entityId", "summary", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and RBAC assignment"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted building admin and manager permissions"
+    },
+    "/floors/{floorId}": {
+      "schema": { "$ref": "#/entities/BuildingFloor" },
+      "description": "G+7 floor units and configurations"
+    },
+    "/residents/{residentId}": {
+      "schema": { "$ref": "#/entities/ResidentRecord" },
+      "description": "Owner and tenant directory records"
+    },
+    "/monthly_bills/{billId}": {
+      "schema": { "$ref": "#/entities/MonthlyBill" },
+      "description": "Historical monthly billing and utility meter readings"
+    },
+    "/operations_records/{recordId}": {
+      "schema": { "$ref": "#/entities/OperationRecord" },
+      "description": "Gas loading, generator, lift, water, cleaning, security, maintenance records"
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Building staff directory"
+    },
+    "/salary_records/{salaryId}": {
+      "schema": { "$ref": "#/entities/SalaryRecord" },
+      "description": "Monthly staff salary, attendance, advance, and bonus sheets"
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/ComplaintRecord" },
+      "description": "Resident complaints and suggestions"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/AnnouncementItem" },
+      "description": "Public, resident, and admin announcements and calendar events"
+    },
+    "/building_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BuildingSettings" },
+      "description": "Public building metadata and system settings"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative audit logs"
+    }
+  }
+}

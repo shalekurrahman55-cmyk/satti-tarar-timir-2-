@@ -1,0 +1,6 @@
+{
+  "name": "সাতটি তারার তিমির",
+  "description": "Seven Stars Apartment Management System — G+7 Smart Building Management Android App with Admin, Resident, and Public portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

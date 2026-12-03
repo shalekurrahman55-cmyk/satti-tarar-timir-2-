@@ -1,0 +1,452 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(listVal, maxItems, maxItemLen) {
+      return listVal is list &&
+             listVal.size() <= maxItems &&
+             (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // Bootstrapped Super Admin evaluated purely from verified auth token (zero DB reads; safe in allow list)
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'shalekurrahman55@gmail.com';
+    }
+
+    // Trusted Admin/Manager lookup for single-doc get/create/update/delete (never called in allow list)
+    function isStaffAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidUser(data) {
+      return isValidString(data.userId, 1, 128) &&
+             isValidString(data.email, 3, 200) &&
+             isValidString(data.displayName, 1, 120) &&
+             data.role in ['SUPER_ADMIN', 'MANAGER', 'RESIDENT'] &&
+             data.language in ['bn', 'en'] &&
+             (!('assignedFloorId' in data) || isValidString(data.assignedFloorId, 0, 64)) &&
+             (!('assignedApartmentId' in data) || isValidString(data.assignedApartmentId, 0, 64)) &&
+             (!('phone' in data) || isValidString(data.phone, 0, 40)) &&
+             (!('permissions' in data) || isValidStringList(data.permissions, 15, 64)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRole(data) {
+      return isValidString(data.userId, 1, 128) &&
+             isValidString(data.email, 3, 200) &&
+             data.role in ['SUPER_ADMIN', 'MANAGER'] &&
+             isValidStringList(data.permissions, 15, 64) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFloor(data) {
+      return data.floorNumber is int && data.floorNumber >= 0 && data.floorNumber <= 20 &&
+             isValidString(data.floorLabelEn, 1, 80) &&
+             isValidString(data.floorLabelBn, 1, 80) &&
+             isValidString(data.apartmentName, 1, 100) &&
+             data.occupancyType in ['RENTAL', 'OWNER_OCCUPIED', 'MANAGEMENT'] &&
+             isValidString(data.ownerName, 0, 120) &&
+             isValidString(data.ownerPhone, 0, 40) &&
+             isValidString(data.tenantName, 0, 120) &&
+             isValidString(data.tenantPhone, 0, 40) &&
+             data.familyMembers is int && data.familyMembers >= 0 && data.familyMembers <= 50 &&
+             data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 10000000 &&
+             data.serviceCharge is number && data.serviceCharge >= 0 && data.serviceCharge <= 10000000 &&
+             isValidString(data.notes, 0, 1000) &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('residentUid' in data) || isValidString(data.residentUid, 0, 128)) &&
+             (!('gasMeterNo' in data) || isValidString(data.gasMeterNo, 0, 64)) &&
+             (!('elecMeterNo' in data) || isValidString(data.elecMeterNo, 0, 64)) &&
+             (!('photoUris' in data) || isValidStringList(data.photoUris, 10, 500)) &&
+             (!('documentNames' in data) || isValidStringList(data.documentNames, 10, 200)) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidResident(data) {
+      return isValidString(data.fullName, 1, 120) &&
+             isValidString(data.mobile, 1, 40) &&
+             isValidString(data.floorId, 1, 64) &&
+             isValidString(data.apartmentNo, 1, 64) &&
+             data.familyMembers is int && data.familyMembers >= 0 && data.familyMembers <= 50 &&
+             data.occupancyType in ['OWNER', 'TENANT'] &&
+             data.status in ['ACTIVE', 'FORMER'] &&
+             data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 10000000 &&
+             data.serviceCharge is number && data.serviceCharge >= 0 && data.serviceCharge <= 10000000 &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('altMobile' in data) || isValidString(data.altMobile, 0, 40)) &&
+             (!('permanentAddress' in data) || isValidString(data.permanentAddress, 0, 300)) &&
+             (!('moveInDate' in data) || isValidString(data.moveInDate, 0, 40)) &&
+             (!('moveOutDate' in data) || isValidString(data.moveOutDate, 0, 40)) &&
+             (!('emergencyContact' in data) || isValidString(data.emergencyContact, 0, 120)) &&
+             (!('notes' in data) || isValidString(data.notes, 0, 1000)) &&
+             (!('photoUri' in data) || isValidString(data.photoUri, 0, 500)) &&
+             (!('residentUid' in data) || isValidString(data.residentUid, 0, 128)) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMonthlyBill(data) {
+      return isValidString(data.monthKey, 4, 20) &&
+             isValidString(data.floorId, 1, 64) &&
+             isValidString(data.apartmentNo, 1, 64) &&
+             data.rentAmount is number && data.rentAmount >= 0 &&
+             data.serviceCharge is number && data.serviceCharge >= 0 &&
+             data.additionalCharges is number && data.additionalCharges >= 0 &&
+             isValidString(data.gasMeterNo, 0, 64) &&
+             data.gasPrevReading is number && data.gasPrevReading >= 0 &&
+             data.gasCurrReading is number && data.gasCurrReading >= 0 &&
+             data.gasConsumption is number && data.gasConsumption >= 0 &&
+             data.gasLoadingQty is number && data.gasLoadingQty >= 0 &&
+             data.gasLoadingAmount is number && data.gasLoadingAmount >= 0 &&
+             data.gasBill is number && data.gasBill >= 0 &&
+             isValidString(data.elecMeterNo, 0, 64) &&
+             data.elecPrevReading is number && data.elecPrevReading >= 0 &&
+             data.elecCurrReading is number && data.elecCurrReading >= 0 &&
+             data.elecConsumption is number && data.elecConsumption >= 0 &&
+             data.elecBill is number && data.elecBill >= 0 &&
+             data.garbageFee is number && data.garbageFee >= 0 &&
+             data.waterBill is number && data.waterBill >= 0 &&
+             data.cleaningFee is number && data.cleaningFee >= 0 &&
+             data.maintenanceFee is number && data.maintenanceFee >= 0 &&
+             data.otherCharges is number && data.otherCharges >= 0 &&
+             data.totalBill is number && data.totalBill >= 0 &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.outstandingAmount is number && data.outstandingAmount >= 0 &&
+             data.paymentStatus in ['PAID', 'UNPAID', 'PARTIAL'] &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('residentUid' in data) || isValidString(data.residentUid, 0, 128)) &&
+             (!('paymentMethod' in data) || isValidString(data.paymentMethod, 0, 60)) &&
+             (!('paymentDate' in data) || isValidString(data.paymentDate, 0, 40)) &&
+             (!('notes' in data) || isValidString(data.notes, 0, 1000)) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOperationRecord(data) {
+      return data.moduleType in ['GAS_LOADING', 'LIFT', 'GENERATOR', 'WATER', 'CLEANING', 'SECURITY', 'MAINTENANCE'] &&
+             isValidString(data.title, 1, 150) &&
+             isValidString(data.description, 0, 1000) &&
+             isValidString(data.providerOrSupplier, 0, 150) &&
+             data.quantity is number && data.quantity >= 0 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             isValidString(data.recordDate, 1, 40) &&
+             isValidString(data.status, 1, 40) &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('unitCost' in data) || (data.unitCost is number && data.unitCost >= 0)) &&
+             (!('meterOrHours' in data) || (data.meterOrHours is number && data.meterOrHours >= 0)) &&
+             (!('remainingBalance' in data) || (data.remainingBalance is number && data.remainingBalance >= 0)) &&
+             (!('notes' in data) || isValidString(data.notes, 0, 1000)) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffMember(data) {
+      return isValidString(data.fullName, 1, 120) &&
+             isValidString(data.mobile, 1, 40) &&
+             isValidString(data.designation, 1, 80) &&
+             isValidString(data.joiningDate, 1, 40) &&
+             data.monthlySalary is number && data.monthlySalary >= 0 &&
+             data.employmentStatus in ['ACTIVE', 'ON_LEAVE', 'INACTIVE'] &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('permanentAddress' in data) || isValidString(data.permanentAddress, 0, 300)) &&
+             (!('emergencyContact' in data) || isValidString(data.emergencyContact, 0, 120)) &&
+             (!('notes' in data) || isValidString(data.notes, 0, 1000)) &&
+             (!('photoUri' in data) || isValidString(data.photoUri, 0, 500)) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSalaryRecord(data) {
+      return isValidString(data.staffId, 1, 128) &&
+             isValidString(data.staffName, 1, 120) &&
+             isValidString(data.monthKey, 4, 20) &&
+             data.presentDays is int && data.presentDays >= 0 && data.presentDays <= 31 &&
+             data.absentDays is int && data.absentDays >= 0 && data.absentDays <= 31 &&
+             data.baseSalary is number && data.baseSalary >= 0 &&
+             data.advanceAmount is number && data.advanceAmount >= 0 &&
+             data.bonusAmount is number && data.bonusAmount >= 0 &&
+             data.netSalary is number && data.netSalary >= 0 &&
+             data.paymentStatus in ['PAID', 'UNPAID', 'PARTIAL'] &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('paymentDate' in data) || isValidString(data.paymentDate, 0, 40)) &&
+             (!('notes' in data) || isValidString(data.notes, 0, 1000)) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidComplaint(data) {
+      return data.recordType in ['COMPLAINT', 'SUGGESTION'] &&
+             isValidString(data.residentUid, 1, 128) &&
+             isValidString(data.residentName, 1, 120) &&
+             isValidString(data.floorId, 1, 64) &&
+             isValidString(data.apartmentNo, 1, 64) &&
+             isValidString(data.mobile, 1, 40) &&
+             isValidString(data.title, 1, 150) &&
+             isValidString(data.category, 1, 60) &&
+             isValidString(data.description, 1, 2000) &&
+             data.status in ['SUBMITTED', 'PENDING', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] &&
+             isValidString(data.submissionDate, 1, 40) &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('attachmentUris' in data) || isValidStringList(data.attachmentUris, 5, 500)) &&
+             (!('assignedStaff' in data) || isValidString(data.assignedStaff, 0, 120)) &&
+             (!('adminResponse' in data) || isValidString(data.adminResponse, 0, 2000)) &&
+             (!('resolutionDate' in data) || isValidString(data.resolutionDate, 0, 40)) &&
+             (!('publishedAsNotice' in data) || data.publishedAsNotice is bool) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return isValidString(data.title, 1, 160) &&
+             isValidString(data.titleBn, 1, 160) &&
+             isValidString(data.body, 1, 3000) &&
+             isValidString(data.bodyBn, 1, 3000) &&
+             isValidString(data.category, 1, 60) &&
+             data.audience in ['PUBLIC', 'RESIDENTS', 'ADMIN'] &&
+             isValidString(data.eventDate, 0, 40) &&
+             data.calendarEvent is bool &&
+             isValidString(data.userId, 1, 128) &&
+             isValidStringList(data.authorizedUids, 20, 128) &&
+             (!('sampleData' in data) || data.sampleData is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBuildingSettings(data) {
+      return isValidString(data.buildingNameBn, 1, 120) &&
+             isValidString(data.buildingNameEn, 1, 120) &&
+             isValidString(data.descriptionBn, 1, 2000) &&
+             isValidString(data.descriptionEn, 1, 2000) &&
+             isValidString(data.address, 1, 300) &&
+             isValidString(data.googleMapsUrl, 1, 500) &&
+             isValidString(data.publicPhone, 1, 40) &&
+             isValidString(data.emergencyPhone, 1, 40) &&
+             isValidStringList(data.facilities, 20, 120) &&
+             data.showPhotosPublic is bool &&
+             data.showFacilitiesPublic is bool &&
+             data.showNoticesPublic is bool &&
+             data.showMapPublic is bool &&
+             data.showQrPublic is bool &&
+             isValidString(data.currencySymbol, 1, 8) &&
+             data.defaultLanguage in ['bn', 'en'] &&
+             isValidString(data.userId, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return isValidString(data.actorUid, 1, 128) &&
+             isValidString(data.actorEmail, 1, 200) &&
+             isValidString(data.action, 1, 80) &&
+             isValidString(data.entityType, 1, 80) &&
+             isValidString(data.entityId, 1, 128) &&
+             isValidString(data.summary, 1, 500) &&
+             isValidString(data.userId, 1, 128) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isStaffAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'language', 'assignedFloorId', 'assignedApartmentId', 'phone', 'permissions', 'createdAt', 'updatedAt']) &&
+                       isValidUser(incoming()) &&
+                       (incoming().role == 'RESIDENT' || isBootstrappedAdmin());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isBootstrappedAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().role == existing().role &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'language', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'email', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
+                       isValidAdminRole(incoming());
+      allow update: if isBootstrappedAdmin() &&
+                       isValidId(userId) &&
+                       isValidAdminRole(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    match /floors/{floorId} {
+      allow get: if isSignedIn() && isValidId(floorId) && (isStaffAdmin() || existing().residentUid == request.auth.uid);
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && (resource.data.residentUid == request.auth.uid || request.auth.uid in resource.data.authorizedUids));
+      allow create: if isSignedIn() && isValidId(floorId) && isStaffAdmin() && isValidFloor(incoming());
+      allow update: if isSignedIn() && isValidId(floorId) && isStaffAdmin() && isValidFloor(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isBootstrappedAdmin() && isValidId(floorId);
+    }
+
+    match /residents/{residentId} {
+      allow get: if isSignedIn() && isValidId(residentId) && (isStaffAdmin() || existing().residentUid == request.auth.uid);
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && (resource.data.residentUid == request.auth.uid || request.auth.uid in resource.data.authorizedUids));
+      allow create: if isSignedIn() && isValidId(residentId) && isStaffAdmin() && isValidResident(incoming());
+      allow update: if isSignedIn() && isValidId(residentId) && isStaffAdmin() && isValidResident(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(residentId) && isStaffAdmin();
+    }
+
+    match /monthly_bills/{billId} {
+      allow get: if isSignedIn() && isValidId(billId) && (isStaffAdmin() || existing().residentUid == request.auth.uid);
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && (resource.data.residentUid == request.auth.uid || request.auth.uid in resource.data.authorizedUids));
+      allow create: if isSignedIn() && isValidId(billId) && isStaffAdmin() && isValidMonthlyBill(incoming());
+      allow update: if isSignedIn() && isValidId(billId) && isStaffAdmin() && isValidMonthlyBill(incoming()) && incoming().createdAt == existing().createdAt && incoming().monthKey == existing().monthKey;
+      allow delete: if isBootstrappedAdmin() && isValidId(billId);
+    }
+
+    match /operations_records/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && isStaffAdmin();
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && request.auth.uid in resource.data.authorizedUids);
+      allow create: if isSignedIn() && isValidId(recordId) && isStaffAdmin() && isValidOperationRecord(incoming());
+      allow update: if isSignedIn() && isValidId(recordId) && isStaffAdmin() && isValidOperationRecord(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(recordId) && isStaffAdmin();
+    }
+
+    match /staff/{staffId} {
+      allow get: if isSignedIn() && isValidId(staffId) && isStaffAdmin();
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && request.auth.uid in resource.data.authorizedUids);
+      allow create: if isSignedIn() && isValidId(staffId) && isStaffAdmin() && isValidStaffMember(incoming());
+      allow update: if isSignedIn() && isValidId(staffId) && isStaffAdmin() && isValidStaffMember(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(staffId) && isStaffAdmin();
+    }
+
+    match /salary_records/{salaryId} {
+      allow get: if isSignedIn() && isValidId(salaryId) && isStaffAdmin();
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && request.auth.uid in resource.data.authorizedUids);
+      allow create: if isSignedIn() && isValidId(salaryId) && isStaffAdmin() && isValidSalaryRecord(incoming());
+      allow update: if isSignedIn() && isValidId(salaryId) && isStaffAdmin() && isValidSalaryRecord(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(salaryId) && isStaffAdmin();
+    }
+
+    match /complaints/{complaintId} {
+      allow get: if isSignedIn() && isValidId(complaintId) && (isStaffAdmin() || existing().residentUid == request.auth.uid);
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && (resource.data.residentUid == request.auth.uid || request.auth.uid in resource.data.authorizedUids));
+      allow create: if isSignedIn() &&
+                       isValidId(complaintId) &&
+                       isValidComplaint(incoming()) &&
+                       (
+                         isStaffAdmin() ||
+                         (
+                           incoming().residentUid == request.auth.uid &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().status == 'SUBMITTED' &&
+                           !('adminResponse' in incoming()) &&
+                           !('assignedStaff' in incoming()) &&
+                           !('resolutionDate' in incoming()) &&
+                           (!('publishedAsNotice' in incoming()) || incoming().publishedAsNotice == false)
+                         )
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(complaintId) &&
+                       isValidComplaint(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().residentUid == existing().residentUid &&
+                       (
+                         isStaffAdmin() ||
+                         (
+                           existing().residentUid == request.auth.uid &&
+                           existing().status == 'SUBMITTED' &&
+                           incoming().status == 'SUBMITTED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'description', 'attachmentUris', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(complaintId) && isStaffAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && (isStaffAdmin() || existing().audience in ['PUBLIC', 'RESIDENTS']);
+      allow list: if isBootstrappedAdmin() || (isSignedIn() && (resource.data.audience in ['PUBLIC', 'RESIDENTS'] || request.auth.uid in resource.data.authorizedUids));
+      allow create: if isSignedIn() && isValidId(announcementId) && isStaffAdmin() && isValidAnnouncement(incoming());
+      allow update: if isSignedIn() && isValidId(announcementId) && isStaffAdmin() && isValidAnnouncement(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(announcementId) && isStaffAdmin();
+    }
+
+    match /building_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() && isValidId(settingId) && isValidBuildingSettings(incoming());
+      allow update: if isBootstrappedAdmin() && isValidId(settingId) && isValidBuildingSettings(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isBootstrappedAdmin() && isValidId(logId);
+      allow list: if isBootstrappedAdmin();
+      allow create: if isSignedIn() && isValidId(logId) && isStaffAdmin() && incoming().actorUid == request.auth.uid && incoming().userId == request.auth.uid && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}
